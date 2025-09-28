@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Розыгрыш</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg-color: #17212b;
+            --text-color: #ffffff;
+            --hint-color: #708499;
+            --button-color: #5288c1;
+            --button-text-color: #ffffff;
+            --secondary-bg-color: #232e3c;
+            --success-color: #43a047;
+            --danger-color: #d32f2f;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .loader {
+            text-align: center;
+            padding: 40px 0;
+            font-size: 18px;
+            color: var(--hint-color);
+        }
+
+        .giveaway-card {
+            background-color: var(--secondary-bg-color);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .prize {
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .date {
+            font-size: 14px;
+            color: var(--hint-color);
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-top: 25px;
+            margin-bottom: 15px;
+            color: var(--hint-color);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .channels-list .channel {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background-color: var(--bg-color);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .channel-name {
+            font-weight: 500;
+        }
+
+        .status {
+            font-size: 14px;
+            font-weight: 500;
+            padding: 5px 10px;
+            border-radius: 15px;
+        }
+        .status.subscribed {
+            color: var(--success-color);
+            background-color: rgba(67, 160, 71, 0.15);
+        }
+        .status.unsubscribed {
+            color: var(--danger-color);
+            background-color: rgba(211, 47, 47, 0.15);
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            text-align: center;
+            margin: 25px 0;
+            padding: 15px 0;
+            background-color: var(--bg-color);
+            border-radius: 10px;
+        }
+        .stat .value {
+            font-size: 22px;
+            font-weight: 600;
+        }
+        .stat .label {
+            font-size: 12px;
+            color: var(--hint-color);
+            text-transform: uppercase;
+        }
+        
+        .main-button {
+            width: 100%;
+            padding: 16px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+            color: var(--button-text-color);
+        }
+        
+        .main-button.participate {
+            background-color: var(--button-color);
+        }
+
+        .main-button.already-participant {
+            background-color: var(--success-color);
+            cursor: default;
+        }
+        
+        .main-button:disabled {
+            background-color: var(--hint-color);
+            cursor: not-allowed;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="loader" class="loader">Загрузка данных о розыгрыше...</div>
+    
+    <div id="app" class="container" style="display: none;">
+        <div class="giveaway-card">
+            <div id="prize" class="prize"></div>
+            <div id="end-date" class="date"></div>
+        </div>
+
+        <div class="stats">
+            <div class="stat">
+                <div id="participants-count" class="value">0</div>
+                <div class="label">Участников</div>
+            </div>
+            <div class="stat">
+                <div id="winners-count" class="value">0</div>
+                <div class="label">Победителей</div>
+            </div>
+        </div>
+
+        <div class="section-title">Обязательные подписки</div>
+        <div id="channels-list" class="channels-list"></div>
+
+        <button id="main-action-button" class="main-button" disabled>Проверить подписки</button>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        const loader = document.getElementById('loader');
+        const app = document.getElementById('app');
+
+        let giveawayId = null;
+        let allSubscribed = false;
+
+        // Инициализация Mini App
+        tg.onEvent('ready', () => {
+            tg.expand();
+            // Получаем ID розыгрыша из URL
+            const urlParams = new URLSearchParams(window.location.search);
+            giveawayId = urlParams.get('gid');
+
+            if (giveawayId) {
+                // Запрашиваем данные у бота
+                tg.sendData(JSON.stringify({ action: 'get_giveaway_data', gid: giveawayId }));
+            } else {
+                loader.textContent = 'Ошибка: не найден ID розыгрыша.';
+            }
+        });
+
+        // Слушаем сообщения от бота
+        // Это нестандартный, но работающий способ получить ответ от бота в Mini App
+        tg.onEvent('viewportChanged', () => {
+             // Этот обработчик используется для перехвата сообщений
+        });
+
+        // Расшифровываем ответ от бота, который приходит "скрытым" сообщением
+        const originalLog = console.log;
+        console.log = function (message, ...args) {
+            if (typeof message === 'string' && message.includes('###webappdata###')) {
+                const rawData = message.replace('###webappdata###', '');
+                try {
+                    const data = JSON.parse(rawData);
+                    handleBotData(data);
+                } catch (e) {
+                    // Ignore parsing errors
+                }
+            }
+            originalLog.apply(console, [message, ...args]);
+        };
+
+        // Обработка данных, полученных от бота
+        function handleBotData(data) {
+            if (data.type === 'giveaway_data') {
+                renderGiveaway(data);
+                loader.style.display = 'none';
+                app.style.display = 'block';
+            }
+        }
+
+        // Отрисовка интерфейса
+        function renderGiveaway(data) {
+            document.getElementById('prize').innerHTML = data.prize;
+            document.getElementById('end-date').textContent = `Итоги: ${data.end_date}`;
+            document.getElementById('participants-count').textContent = data.participants_count;
+            document.getElementById('winners-count').textContent = data.winners_count;
+
+            const channelsList = document.getElementById('channels-list');
+            channelsList.innerHTML = '';
+            
+            allSubscribed = true;
+            data.channels.forEach(channel => {
+                const isSubscribed = data.subscriptions[channel];
+                if (!isSubscribed) allSubscribed = false;
+
+                const channelEl = document.createElement('div');
+                channelEl.className = 'channel';
+                channelEl.innerHTML = `
+                    <div class="channel-name">${channel}</div>
+                    <div class="status ${isSubscribed ? 'subscribed' : 'unsubscribed'}">
+                        ${isSubscribed ? '✓ Подписан' : '✗ Не подписан'}
+                    </div>
+                `;
+                channelsList.appendChild(channelEl);
+            });
+            
+            updateMainButton(data.is_participant);
+        }
+
+        function updateMainButton(isParticipant) {
+             const mainButton = document.getElementById('main-action-button');
+             if (isParticipant) {
+                 mainButton.textContent = 'Вы уже участвуете ✅';
+                 mainButton.className = 'main-button already-participant';
+                 mainButton.disabled = true;
+             } else {
+                 if(allSubscribed) {
+                     mainButton.textContent = 'Принять участие';
+                     mainButton.className = 'main-button participate';
+                     mainButton.disabled = false;
+                 } else {
+                     mainButton.textContent = 'Проверить подписки';
+                     mainButton.className = 'main-button';
+                     mainButton.disabled = false;
+                 }
+             }
+        }
+
+        document.getElementById('main-action-button').addEventListener('click', () => {
+             if (allSubscribed) {
+                 // Если все подписки есть, отправляем запрос на участие
+                 tg.sendData(JSON.stringify({ action: 'participate', gid: giveawayId }));
+                 tg.close();
+             } else {
+                 // Если нет, просим бота перепроверить и обновить данные
+                 tg.sendData(JSON.stringify({ action: 'get_giveaway_data', gid: giveawayId }));
+                 loader.style.display = 'block';
+                 app.style.display = 'none';
+             }
+        });
+
+    </script>
+</body>
+</html>
